@@ -68,6 +68,16 @@ class SyncPullTest extends SincronizacaoTestCase
             ->assertUnprocessable();
     }
 
+    public function test_recebimento_recusa_cursor_a_frente_dos_eventos_disponiveis(): void
+    {
+        $this->registrar('local', 'produtos', '1');
+
+        $this->withHeader('Authorization', 'Bearer ' . $this->token)
+            ->getJson('/api/sincronizacao/receber?depois=999')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('depois');
+    }
+
     public function test_aplicacao_no_notebook_recusa_chave_primaria_inconsistente(): void
     {
         Schema::create('produtos', function (Blueprint $table): void {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sync;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -108,6 +109,14 @@ final class SyncService
      */
     public function receber(Device $aparelho, int $depois): array
     {
+        $ultimoEvento = (int) DB::table('sincronizacao_alteracoes')->max('id');
+
+        if ($depois > $ultimoEvento) {
+            throw ValidationException::withMessages([
+                'depois' => 'O cursor informado está à frente das alterações disponíveis.',
+            ]);
+        }
+
         $linhas = DB::table('sincronizacao_alteracoes')
             ->where('id', '>', $depois)
             ->orderBy('id')
