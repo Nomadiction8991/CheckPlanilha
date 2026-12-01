@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Contracts\LegacyAuthSessionServiceInterface;
 use App\Contracts\LegacyNavigationServiceInterface;
+use App\Contracts\LegacyPermissionServiceInterface;
 use App\Contracts\LegacyProductUtilityServiceInterface;
 use App\Models\Legacy\Produto;
 use Mockery\MockInterface;
@@ -254,6 +255,10 @@ final class LegacyProductUtilityCompatibilityTest extends TestCase
 
     public function testManualLabelsEndpointPersistsCodes(): void
     {
+        $this->mock(LegacyPermissionServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('can')->once()->with('products.edit')->andReturn(true);
+        });
+
         $this->mock(LegacyAuthSessionServiceInterface::class, function (MockInterface $mock): void {
             $mock->shouldReceive('currentUser')->andReturn([
                 'id' => 9,
@@ -277,6 +282,7 @@ final class LegacyProductUtilityCompatibilityTest extends TestCase
             'usuario_email' => 'MARIA@EXEMPLO.COM',
             'comum_id' => 7,
             'is_admin' => false,
+            'legacy_permissions' => ['products.edit' => true],
         ])->postJson(route('migration.labels.manual.store'), [
             'comum_id' => 7,
             'dependencia_id' => 3,
@@ -291,6 +297,68 @@ final class LegacyProductUtilityCompatibilityTest extends TestCase
             'manual_labels' => '12-3456/000233',
             'code' => '12-3456/000233',
         ]);
+    }
+
+    public function testManualLabelsEndpointRequiresProductEditPermission(): void
+    {
+        $this->mock(LegacyPermissionServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('can')->once()->with('products.edit')->andReturn(false);
+        });
+
+        $response = $this->withSession([
+            '_enforce_legacy_auth' => true,
+            'usuario_id' => 9,
+            'comum_id' => 7,
+            'is_admin' => false,
+            'legacy_permissions' => ['products.view' => true, 'products.edit' => false],
+        ])->postJson(route('migration.labels.manual.store'), [
+            'comum_id' => 7,
+            'dependencia_id' => 3,
+            'numero' => '233',
+            'action' => 'add',
+        ]);
+
+        $response->assertRedirect(route('migration.dashboard'));
+        $response->assertSessionHas('status', 'Seu perfil não tem permissão para executar esta ação.');
+    }
+
+    public function testReadOnlyUserDoesNotSeeManualLabelMutationControls(): void
+    {
+        $this->mock(LegacyPermissionServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('can')->once()->with('products.view')->andReturn(true);
+            $mock->shouldReceive('currentPermissions')->andReturn([
+                'products.view' => true,
+                'products.edit' => false,
+            ]);
+        });
+        $this->mock(LegacyAuthSessionServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('currentUser')->andReturn([
+                'id' => 9,
+                'nome' => 'Maria Silva',
+                'email' => 'MARIA@EXEMPLO.COM',
+                'comum_id' => 7,
+                'administracao_id' => 4,
+                'is_admin' => false,
+            ]);
+            $mock->shouldReceive('currentChurch')->andReturn(null);
+            $mock->shouldReceive('filterPinStates')->andReturn([]);
+            $mock->shouldReceive('availableAdministrations')->andReturn(collect());
+            $mock->shouldReceive('availableChurches')->withAnyArgs()->andReturn(collect());
+        });
+        $this->mock(LegacyNavigationServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('navigation')->andReturn([]);
+        });
+
+        $response = $this->withSession([
+            '_enforce_legacy_auth' => true,
+            'usuario_id' => 9,
+            'comum_id' => 7,
+            'is_admin' => false,
+            'legacy_permissions' => ['products.view' => true, 'products.edit' => false],
+        ])->get(route('migration.labels.index'));
+
+        $response->assertOk();
+        $response->assertDontSee('data-save-url=', false);
     }
 
     public function testLegacyCopyLabelsRouteRedirectsToLabelsPage(): void

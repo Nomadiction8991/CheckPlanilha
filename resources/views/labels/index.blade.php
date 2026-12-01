@@ -252,48 +252,50 @@
         </div>
     </section>
 
-    <section class="section">
-        <div class="filters">
-            <div style="grid-column: 1 / -1;">
-                <div
-                    class="manual-label-controls"
-                    data-manual-labels-root
-                    data-church-id="{{ $churchId ?? '' }}"
-                    data-dependency-id="{{ $selectedDependencyId ?? '' }}"
-                    data-church-code="{{ $churchCode }}"
-                    data-save-url="{{ route('migration.labels.manual.store') }}"
-                    data-csrf-token="{{ csrf_token() }}"
-                    @disabled($churchId === null)
-                >
-                    <label for="manualLabelNumberInput">Código
-                    <input
-                        id="manualLabelNumberInput"
-                        type="text"
-                        inputmode="numeric"
-                        maxlength="6"
-                        placeholder="233"
+    @if (session('is_admin') || data_get(session('legacy_permissions', []), 'products.edit', false))
+        <section class="section">
+            <div class="filters">
+                <div style="grid-column: 1 / -1;">
+                    <div
+                        class="manual-label-controls"
+                        data-manual-labels-root
+                        data-church-id="{{ $churchId ?? '' }}"
+                        data-dependency-id="{{ $selectedDependencyId ?? '' }}"
+                        data-church-code="{{ $churchCode }}"
+                        data-save-url="{{ route('migration.labels.manual.store') }}"
+                        data-csrf-token="{{ csrf_token() }}"
                         @disabled($churchId === null)
-                    ></label>
-                    <button class="btn primary" id="addManualLabelButton" type="button" @disabled($churchId === null)>Adicionar</button>
+                    >
+                        <label for="manualLabelNumberInput">Código
+                        <input
+                            id="manualLabelNumberInput"
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="6"
+                            placeholder="233"
+                            @disabled($churchId === null)
+                        ></label>
+                        <button class="btn primary" id="addManualLabelButton" type="button" @disabled($churchId === null)>Adicionar</button>
+                    </div>
                 </div>
-            </div>
 
-            <div id="manualLabelChipList" class="manual-tag-list" style="grid-column: 1 / -1;">
-                @forelse ($manualCodes as $manualCode)
-                    <span class="manual-tag-chip">
-                        <span>{{ $manualCode }}</span>
-                        <button type="button" aria-label="Remover {{ $manualCode }}">x</button>
-                    </span>
-                @empty
-                    <div class="manual-tag-empty">Nenhuma etiqueta manual salva ainda.</div>
-                @endforelse
+                <div id="manualLabelChipList" class="manual-tag-list" style="grid-column: 1 / -1;">
+                    @forelse ($manualCodes as $manualCode)
+                        <span class="manual-tag-chip">
+                            <span>{{ $manualCode }}</span>
+                            <button type="button" aria-label="Remover {{ $manualCode }}">x</button>
+                        </span>
+                    @empty
+                        <div class="manual-tag-empty">Nenhuma etiqueta manual salva ainda.</div>
+                    @endforelse
+                </div>
+                <p class="product-edit-note" style="grid-column: 1 / -1; margin: 0;">
+                    Digite só o número final. O sistema completa com a igreja atual, grava automaticamente e permite remover
+                    cada etiqueta pelo botão x.
+                </p>
             </div>
-            <p class="product-edit-note" style="grid-column: 1 / -1; margin: 0;">
-                Digite só o número final. O sistema completa com a igreja atual, grava automaticamente e permite remover
-                cada etiqueta pelo botão x.
-            </p>
-        </div>
-    </section>
+        </section>
+    @endif
 
     <section class="section">
         <div class="label-output-grid">

@@ -82,7 +82,7 @@ Route::middleware(['legacy.bridge', 'legacy.audit'])->group(function (): void {
         ->middleware('legacy.permission:products.view')
         ->name('migration.labels.index');
     Route::post('/labels/manual', [LegacyRouteCompatibilityController::class, 'labelsManualStore'])
-        ->middleware('legacy.permission:products.view')
+        ->middleware('legacy.permission:products.edit')
         ->name('migration.labels.manual.store');
     Route::get('/products/label', [LegacyRouteCompatibilityController::class, 'productsCopyLabels'])
         ->middleware('legacy.permission:products.view')
