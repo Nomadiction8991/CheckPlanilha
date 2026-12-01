@@ -90,6 +90,39 @@ final class LegacyAuthFlowTest extends TestCase
         ]);
     }
 
+    public function testSuccessfulLoginClearsAnyPreviousPublicAccessScope(): void
+    {
+        $this->mock(LegacyAuthSessionServiceInterface::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('attempt')->once()->andReturn([
+                'id' => 9,
+                'nome' => 'Maria Silva',
+                'email' => 'maria@example.com',
+                'comum_id' => null,
+                'administracao_id' => 4,
+                'administracoes_permitidas' => [4],
+                'is_admin' => false,
+                'legacy_permissions' => [],
+            ]);
+        });
+
+        $response = $this->withSession([
+            'public_acesso' => true,
+            'public_planilha_id' => 77,
+            'public_comum_id' => 77,
+            'public_comum' => 'Igreja pública anterior',
+        ])->post(route('migration.login.store'), [
+            'email' => 'maria@example.com',
+            'senha' => 'segredo',
+        ]);
+
+        $response->assertRedirect(route('migration.dashboard'));
+        $response->assertSessionMissing('public_acesso');
+        $response->assertSessionMissing('public_planilha_id');
+        $response->assertSessionMissing('public_comum_id');
+        $response->assertSessionMissing('public_comum');
+        $response->assertSessionHas('usuario_id', 9);
+    }
+
     public function testLoginRegeneratesSessionIdentifierAfterAuthentication(): void
     {
         $this->mock(LegacyAuthSessionServiceInterface::class, function (MockInterface $mock): void {

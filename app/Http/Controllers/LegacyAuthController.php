@@ -56,6 +56,13 @@ class LegacyAuthController extends Controller
                 ->with('status_type', 'error');
         }
 
+        $request->session()->forget([
+            'public_acesso',
+            'public_planilha_id',
+            'public_comum_id',
+            'public_comum',
+        ]);
+
         $request->session()->put([
             'usuario_id' => (int) $authenticatedUser['id'],
             'usuario_nome' => (string) $authenticatedUser['nome'],
