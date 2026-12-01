@@ -24,13 +24,14 @@ class LegacyUserBrowserService implements LegacyUserBrowserServiceInterface
 
     public function paginate(UserFilters $filters): LengthAwarePaginator
     {
-        $scopeAdministrationId = $this->scopeAdministrationId($filters->administrationId);
-        $denyAll = !$this->canManageOtherAdministrations() && $scopeAdministrationId === null;
+        $administrationScopeIds = $this->currentAdministrationScopeIds();
+        $denyAll = !$this->canManageOtherAdministrations() && $administrationScopeIds === [];
 
         return Usuario::query()
             ->with(['administracao:id,descricao'])
-            ->when($scopeAdministrationId !== null, static fn ($query) => $query->where('administracao_id', $scopeAdministrationId))
+            ->when($administrationScopeIds !== null && $administrationScopeIds !== [], static fn ($query) => $query->whereIn('administracao_id', $administrationScopeIds))
             ->when($denyAll, static fn ($query) => $query->whereRaw('1 = 0'))
+            ->when($filters->administrationId !== null, static fn ($query) => $query->where('administracao_id', $filters->administrationId))
             ->when(
                 $filters->state !== null && $filters->state !== '',
                 static fn ($query) => $query->where('endereco_estado', $filters->state)
@@ -64,14 +65,14 @@ class LegacyUserBrowserService implements LegacyUserBrowserServiceInterface
                 ->get(['id', 'descricao']);
         }
 
-        $administrationId = $this->currentAdministrationId();
+        $administrationIds = $this->currentAdministrationScopeIds();
 
-        if ($administrationId === null) {
+        if ($administrationIds === []) {
             return collect();
         }
 
         return Administracao::query()
-            ->whereKey($administrationId)
+            ->whereIn('id', $administrationIds)
             ->orderBy('descricao')
             ->get(['id', 'descricao']);
     }
@@ -91,21 +92,36 @@ class LegacyUserBrowserService implements LegacyUserBrowserServiceInterface
 
     private function scopeQuery(?int $requestedAdministrationId): \Illuminate\Database\Eloquent\Builder
     {
-        $scopeAdministrationId = $this->scopeAdministrationId($requestedAdministrationId);
-        $denyAll = !$this->canManageOtherAdministrations() && $scopeAdministrationId === null;
+        $administrationScopeIds = $this->currentAdministrationScopeIds();
+        $denyAll = !$this->canManageOtherAdministrations() && $administrationScopeIds === [];
 
         return Usuario::query()
-            ->when($scopeAdministrationId !== null, static fn ($query) => $query->where('administracao_id', $scopeAdministrationId))
+            ->when($administrationScopeIds !== null && $administrationScopeIds !== [], static fn ($query) => $query->whereIn('administracao_id', $administrationScopeIds))
+            ->when($requestedAdministrationId !== null, static fn ($query) => $query->where('administracao_id', $requestedAdministrationId))
             ->when($denyAll, static fn ($query) => $query->whereRaw('1 = 0'));
     }
 
-    private function scopeAdministrationId(?int $requestedAdministrationId): ?int
+    /**
+     * @return array<int, int>|null Null means the user may manage every administration.
+     */
+    private function currentAdministrationScopeIds(): ?array
     {
         if ($this->canManageOtherAdministrations()) {
-            return $requestedAdministrationId;
+            return null;
         }
 
-        return $this->currentAdministrationId();
+        $currentUser = $this->auth->currentUser();
+        $administrationIds = array_values(array_filter(array_map(
+            static fn (mixed $value): int => (int) $value,
+            (array) ($currentUser['administracoes_permitidas'] ?? []),
+        ), static fn (int $value): bool => $value > 0));
+        $currentAdministrationId = (int) ($currentUser['administracao_id'] ?? 0);
+
+        if ($currentAdministrationId > 0) {
+            $administrationIds[] = $currentAdministrationId;
+        }
+
+        return array_values(array_unique($administrationIds));
     }
 
     private function canManageOtherAdministrations(): bool
@@ -117,13 +133,5 @@ class LegacyUserBrowserService implements LegacyUserBrowserServiceInterface
         }
 
         return (bool) $this->permissions->can('users.manage_other_administrations');
-    }
-
-    private function currentAdministrationId(): ?int
-    {
-        $currentUser = $this->auth->currentUser();
-        $administrationId = (int) ($currentUser['administracao_id'] ?? 0);
-
-        return $administrationId > 0 ? $administrationId : null;
     }
 }

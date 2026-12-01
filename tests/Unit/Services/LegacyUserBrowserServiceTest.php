@@ -168,6 +168,64 @@ final class LegacyUserBrowserServiceTest extends TestCase
         self::assertCount(0, $service->administrationOptions());
     }
 
+    public function testNonAdminSeesUsersAndAdministrationsInEveryPermittedScope(): void
+    {
+        $this->auth = Mockery::mock(LegacyAuthSessionServiceInterface::class);
+        $this->permissions = Mockery::mock(LegacyPermissionServiceInterface::class);
+        $this->auth->shouldReceive('currentUser')->andReturn([
+            'id' => 2,
+            'is_admin' => false,
+            'administracao_id' => 1,
+            'administracoes_permitidas' => [2],
+        ]);
+        $this->permissions->shouldReceive('can')->andReturn(false);
+        $service = new LegacyUserBrowserService($this->auth, $this->permissions);
+
+        foreach ([[1, 'Ana Silva'], [2, 'Bruno Dias'], [3, 'Caio Lima']] as [$administrationId, $name]) {
+            Usuario::query()->create([
+                'administracao_id' => $administrationId,
+                'nome' => $name,
+                'email' => strtolower(str_replace(' ', '.', $name)) . '@example.com',
+                'ativo' => 1,
+            ]);
+        }
+        Administracao::query()->create(['id' => 1, 'descricao' => 'Administração 1']);
+        Administracao::query()->create(['id' => 2, 'descricao' => 'Administração 2']);
+
+        $filters = new UserFilters(
+            administrationId: null,
+            search: '',
+            status: '',
+            state: null,
+            page: 1,
+            perPage: 10,
+        );
+
+        self::assertSame(2, $service->paginate($filters)->total());
+        self::assertSame(2, $service->countAll());
+        self::assertSame([1, 2], $service->administrationOptions()->pluck('id')->all());
+
+        $selectedScope = new UserFilters(
+            administrationId: 2,
+            search: '',
+            status: '',
+            state: null,
+            page: 1,
+            perPage: 10,
+        );
+        self::assertSame('Bruno Dias', $service->paginate($selectedScope)->items()[0]->nome);
+
+        $outsideScope = new UserFilters(
+            administrationId: 3,
+            search: '',
+            status: '',
+            state: null,
+            page: 1,
+            perPage: 10,
+        );
+        self::assertSame(0, $service->paginate($outsideScope)->total());
+    }
+
     public function testSearchTreatsWildcardCharactersAsLiteralText(): void
     {
         foreach ([[1, 'Ana_Lima', 'ana1@x.com'], [2, 'Ana Lima', 'ana2@x.com'], [3, 'Ana 100%', 'ana3@x.com']] as [$id, $nome, $email]) {
